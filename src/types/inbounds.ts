@@ -60,6 +60,7 @@ interface InboundBasics extends Listen {
   tag: string
   // Absent means enabled; a disabled inbound is kept but not run
   enable?: boolean
+  traffic_rate?: number
   tls_id: number
   addrs?: Addr[]
   // The outbound block a client link is built from, shaped by protocol.

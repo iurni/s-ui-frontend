@@ -36,6 +36,7 @@ interface OutboundBasics {
   id: number
   type: OutType
   tag: string
+  traffic_rate?: number
 }
 
 export interface WgPeer {

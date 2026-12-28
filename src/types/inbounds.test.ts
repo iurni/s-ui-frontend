@@ -49,4 +49,11 @@ describe('cloneInbound', () => {
     expect(copy.addrs).toBeUndefined()
     expect(copy.listen_port).toBe(2080)
   })
+
+  it('preserves traffic_rate including zero', () => {
+    const zero = createInbound(InTypes.VLESS, { id: 4, tag: 'vless-free', listen_port: 1080, traffic_rate: 0 })
+    const scaled = createInbound(InTypes.VLESS, { id: 5, tag: 'vless-scaled', listen_port: 1081, traffic_rate: 1.25 })
+    expect(cloneInbound(zero, 'vless-free-2', 2080).traffic_rate).toBe(0)
+    expect(cloneInbound(scaled, 'vless-scaled-2', 2081).traffic_rate).toBe(1.25)
+  })
 })

@@ -196,6 +196,32 @@
               sm="6"
               md="4"
             >
+              <v-select
+                v-model="settings.trafficBillingMode"
+                v-tooltip:top="$t('setting.trafficBillingModeHint')"
+                :items="billingModes"
+                :label="$t('setting.trafficBillingMode')"
+                hide-details
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              sm="6"
+              md="4"
+            >
+              <v-text-field
+                v-model="settings.trafficNic"
+                v-tooltip:top="$t('setting.trafficNicHint')"
+                :label="$t('setting.trafficNic')"
+                placeholder="auto"
+                hide-details
+              />
+            </v-col>
+            <v-col
+              cols="12"
+              sm="6"
+              md="4"
+            >
               <v-text-field
                 v-model.number="statsBucketSeconds"
                 v-tooltip:top="$t('setting.statsBucketSecondsHint')"
@@ -457,6 +483,8 @@ const settings = ref({
   trustedProxies: "127.0.0.0/8,::1/128",
 	sessionMaxAge: "0",
   trafficAge: "30",
+  trafficBillingMode: "one_way",
+  trafficNic: "",
   statsBucketSeconds: "60",
 	timeLocation: "Asia/Tehran",
   subListen: "",
@@ -483,6 +511,11 @@ const settings = ref({
 
 // The panel settings, exactly as the block above spells them out.
 type PanelSettings = typeof settings.value
+
+const billingModes = computed(() => [
+  { title: i18n.global.t('setting.billingOneWay'), value: 'one_way' },
+  { title: i18n.global.t('setting.billingTwoWay'), value: 'two_way' },
+])
 
 onMounted(async () => {
   loading.value = true

@@ -54,6 +54,23 @@
                 hide-details
               />
             </v-col>
+            <v-col
+              cols="12"
+              sm="6"
+              md="4"
+            >
+              <v-text-field
+                v-model.number="trafficRate"
+                v-tooltip:top="$t('setting.trafficRateHint')"
+                :label="$t('setting.trafficRate')"
+                type="number"
+                min="0"
+                max="100"
+                step="0.05"
+                suffix="×"
+                hide-details
+              />
+            </v-col>
           </v-row>
           <v-tabs
             v-if="HasInData.includes(inbound.type)"
@@ -354,11 +371,26 @@ export default {
     validate() {
       if (this.inbound == undefined) return false
       if (this.inbound.tag == "") return false
+      const rate = this.inbound.traffic_rate
+      if (rate !== undefined && (Number.isNaN(rate) || rate < 0 || rate > 100)) return false
       const listenPorts = (this.inbound as { listen_ports?: string[] }).listen_ports
       const hasMieruPortRanges = this.inbound.type == InTypes.Mieru && Array.isArray(listenPorts) && listenPorts.length > 0
       if (!hasMieruPortRanges && (this.inbound.listen_port > 65535 || this.inbound.listen_port < 1)) return false
       if (this.OnlyTLS.includes(this.inbound.type) && this.inbound.tls_id == 0) return false
       return true
+    },
+    trafficRate: {
+      get(): number | string {
+        return this.inbound.traffic_rate ?? ''
+      },
+      set(v: number | string) {
+        if (v === '' || v === null || v === undefined) {
+          this.inbound.traffic_rate = undefined
+          return
+        }
+        const num = typeof v === 'string' ? Number(v) : v
+        this.inbound.traffic_rate = Number.isFinite(num) ? num : NaN
+      },
     },
     hasV2RayTransport(): boolean {
       const tr = (this.inbound as { transport?: unknown })?.transport
@@ -388,6 +420,9 @@ export default {
       this.loading = true
       const inboundArray = await Data().loadInbounds([id])
       this.inbound = inboundArray[0]
+      if (this.inbound.traffic_rate === undefined) {
+        this.inbound.traffic_rate = 1
+      }
       if (this.HasInData.includes(this.inbound.type) && this.inbound.out_json == null) {
         this.inbound.out_json = {}
       }
@@ -408,7 +443,7 @@ export default {
       }
       else {
         const port = RandomUtil.randomIntRange(10000, 60000)
-        this.inbound = createInbound("direct",{ id: 0, tag: "direct-"+port ,listen: "::", listen_port: port })
+        this.inbound = createInbound("direct",{ id: 0, tag: "direct-"+port ,listen: "::", listen_port: port, traffic_rate: 1 })
         if (this.HasInData.includes(this.inbound.type)){
           this.inbound.addrs = []
           this.inbound.out_json = {}
@@ -439,6 +474,7 @@ export default {
         : { id: this.inbound.id, tag: tag, listen: this.inbound.listen?? "::", listen_port: this.inbound.listen_port }
       // The switch is not part of the type: a disabled inbound stays disabled
       if (this.inbound.enable !== undefined) Object.assign(prevConfig, { enable: this.inbound.enable })
+      if (this.inbound.traffic_rate !== undefined) Object.assign(prevConfig, { traffic_rate: this.inbound.traffic_rate })
       this.inbound = createInbound(this.inbound.type, prevConfig)
       if (this.HasInData.includes(this.inbound.type)){
         this.inbound.addrs = []
@@ -461,6 +497,10 @@ export default {
       // check duplicate tag
       const isDuplicatedTag = Data().checkTag("inbound", this.inbound.id, this.inbound.tag)
       if (isDuplicatedTag) return
+
+      if (this.inbound.traffic_rate === undefined) {
+        this.inbound.traffic_rate = 1
+      }
 
       // Omit listen_port: 0 when mieru listens only via listen_ports.
       const listenPorts = (this.inbound as { listen_ports?: string[] }).listen_ports

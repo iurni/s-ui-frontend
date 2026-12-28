@@ -129,4 +129,11 @@ describe('custom protocol defaults (baidu, mieru, tsubasa)', () => {
     expect(baiduOut.type).toBe(OutTypes.Baidu)
     expect(baiduOut.secret).toBe('')
   })
+
+  it('preserves traffic_rate on inbounds and outbounds including zero', () => {
+    const inZero = createInbound(InTypes.Mieru, { tag: 'm-in', traffic_rate: 0 })
+    const outScaled = createOutbound(OutTypes.Tsubasa, { tag: 't-out', traffic_rate: 1.3 })
+    expect(inZero.traffic_rate).toBe(0)
+    expect(outScaled.traffic_rate).toBe(1.3)
+  })
 })

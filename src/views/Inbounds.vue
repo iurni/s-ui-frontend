@@ -64,8 +64,21 @@
           />
         </template>
         <v-card-subtitle style="margin-top: -15px;">
-          <v-row>
+          <v-row align="center">
             <v-col>{{ item.type }}</v-col>
+            <v-col
+              v-if="item.traffic_rate != null && item.traffic_rate !== 1"
+              cols="auto"
+            >
+              <v-chip
+                density="compact"
+                size="x-small"
+                color="info"
+                variant="tonal"
+              >
+                {{ item.traffic_rate }}×
+              </v-chip>
+            </v-col>
           </v-row>
         </v-card-subtitle>
         <v-card-text>

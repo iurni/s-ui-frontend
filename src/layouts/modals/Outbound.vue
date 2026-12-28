@@ -56,6 +56,23 @@
                     hide-details
                   />
                 </v-col>
+                <v-col
+                  cols="12"
+                  sm="6"
+                  md="4"
+                >
+                  <v-text-field
+                    v-model.number="trafficRate"
+                    v-tooltip:top="$t('setting.trafficRateHint')"
+                    :label="$t('setting.trafficRate')"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.05"
+                    suffix="×"
+                    hide-details
+                  />
+                </v-col>
               </v-row>
               <v-row v-if="!NoServer.includes(outbound.type) && !viaRealm">
                 <v-col
@@ -244,6 +261,7 @@
           color="primary"
           variant="tonal"
           :loading="loading"
+          :disabled="!validTrafficRate"
           @click="saveChanges"
         >
           {{ $t('actions.save') }}
@@ -318,6 +336,23 @@ export default {
     viaRealm(): boolean {
       return (this.outbound as { realm?: object }).realm != undefined
     },
+    validTrafficRate(): boolean {
+      const rate = this.outbound.traffic_rate
+      return rate === undefined || (!Number.isNaN(rate) && rate >= 0 && rate <= 100)
+    },
+    trafficRate: {
+      get(): number | string {
+        return this.outbound.traffic_rate ?? ''
+      },
+      set(v: number | string) {
+        if (v === '' || v === null || v === undefined) {
+          this.outbound.traffic_rate = undefined
+          return
+        }
+        const num = typeof v === 'string' ? Number(v) : v
+        this.outbound.traffic_rate = Number.isFinite(num) ? num : NaN
+      },
+    },
     hasV2RayTransport(): boolean {
       const tr = (this.outbound as { transport?: unknown })?.transport
       return typeof tr === 'object' && tr !== null
@@ -339,10 +374,11 @@ export default {
       if (id > 0) {
         const newData = JSON.parse(this.$props.data)
         this.outbound = createOutbound(newData.type, newData)
+        if (this.outbound.traffic_rate === undefined) this.outbound.traffic_rate = 1
         this.title = "edit"
       }
       else {
-        this.outbound = createOutbound("direct",{ tag: "direct-" + RandomUtil.randomSeq(3) })
+        this.outbound = createOutbound("direct",{ tag: "direct-" + RandomUtil.randomSeq(3), traffic_rate: 1 })
         this.title = "add"
       }
       this.tab = "t1"
@@ -351,7 +387,7 @@ export default {
       // Tag change only in add outbound
       const tag = this.$props.id > 0 ? this.outbound.tag : this.outbound.type + "-" + RandomUtil.randomSeq(3)
       // Use previous data
-      const prevConfig = { id: this.outbound.id, tag: tag, listen: this.outbound.listen, listen_port: this.outbound.listen_port }
+      const prevConfig = { id: this.outbound.id, tag: tag, listen: this.outbound.listen, listen_port: this.outbound.listen_port, traffic_rate: this.outbound.traffic_rate ?? 1 }
       this.outbound = createOutbound(this.outbound.type, prevConfig)
     },
     closeModal() {
@@ -360,9 +396,14 @@ export default {
     },
     async saveChanges() {
       if (!this.$props.visible) return
+      if (!this.validTrafficRate) return
       // check duplicate tag
       const isDuplicatedTag = Data().checkTag("outbound",this.$props.id, this.outbound.tag)
       if (isDuplicatedTag) return
+
+      if (this.outbound.traffic_rate === undefined) {
+        this.outbound.traffic_rate = 1
+      }
 
       if (this.outbound.type == OutTypes.Mieru && !this.outbound.server_port && this.outbound.server_ports?.length) {
         delete this.outbound.server_port

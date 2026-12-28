@@ -160,6 +160,17 @@
                   style="margin-inline-start: 10px;"
                 />
               </template>
+              <template v-if="i == 'i-cal'">
+                <v-icon
+                  v-tooltip:top="$t('main.info.calReset')"
+                  :aria-label="$t('main.info.calReset')"
+                  icon="mdi-restart"
+                  color="warning"
+                  size="small"
+                  style="margin-inline-start: 10px; cursor: pointer;"
+                  @click="resetCalibration()"
+                />
+              </template>
             </v-card-title>
             <v-card-text
               style="padding: 0 16px;"
@@ -434,6 +445,79 @@
                   </v-col>
                 </v-row>
               </template>
+              <template v-if="i == 'i-cal'">
+                <v-row>
+                  <v-col cols="4">
+                    {{ $t('main.info.calMode') }}
+                  </v-col>
+                  <v-col cols="8">
+                    <v-chip
+                      density="compact"
+                      color="primary"
+                      variant="flat"
+                    >
+                      {{ tilesData.cal?.billingMode === 'two_way' ? $t('setting.billingTwoWay') : $t('setting.billingOneWay') }}
+                    </v-chip>
+                    <v-chip
+                      v-if="tilesData.cal?.interfaces?.length"
+                      v-tooltip:top="(tilesData.cal?.interfaces ?? []).join(', ')"
+                      density="compact"
+                      variant="tonal"
+                      class="ms-1"
+                    >
+                      {{ tilesData.cal.interfaces.length > 1 ? tilesData.cal.interfaces[0] + '+' + (tilesData.cal.interfaces.length - 1) : tilesData.cal.interfaces[0] }}
+                    </v-chip>
+                  </v-col>
+                  <v-col cols="4">
+                    {{ $t('main.info.calNic') }}
+                  </v-col>
+                  <v-col
+                    v-tooltip:top="'↓' + HumanReadable.sizeFormat(tilesData.cal?.nicRx ?? 0)
+                      + ' / ↑' + HumanReadable.sizeFormat(tilesData.cal?.nicTx ?? 0)
+                      + (tilesData.cal?.since ? ' (' + $t('main.info.calSince') + ': ' + new Date(tilesData.cal.since * 1000).toLocaleString(locale) + ')' : '')"
+                    cols="8"
+                  >
+                    {{ HumanReadable.sizeFormat(tilesData.cal?.nicBilled ?? 0) }}
+                  </v-col>
+                  <v-col cols="4">
+                    {{ $t('main.info.calPanel') }}
+                  </v-col>
+                  <v-col
+                    v-tooltip:top="$t('main.info.calRaw') + ': ' + HumanReadable.sizeFormat(tilesData.cal?.rawProxy ?? 0)"
+                    cols="8"
+                  >
+                    {{ HumanReadable.sizeFormat(tilesData.cal?.billedUser ?? 0) }}
+                  </v-col>
+                  <v-col cols="4">
+                    {{ $t('main.info.calDiff') }}
+                  </v-col>
+                  <v-col cols="8">
+                    <v-chip
+                      v-tooltip:top="formatDiffBytes(tilesData.cal?.diffBytes)"
+                      density="compact"
+                      :color="diffColor(tilesData.cal?.diffPercent)"
+                      variant="flat"
+                    >
+                      {{ formatDiffPercent(tilesData.cal?.diffPercent) }}
+                    </v-chip>
+                  </v-col>
+                  <v-col cols="4">
+                    {{ $t('main.info.calRecommended') }}
+                  </v-col>
+                  <v-col cols="8">
+                    <v-chip
+                      v-if="(tilesData.cal?.recommendedRate ?? 0) > 0"
+                      v-tooltip:top="$t('main.info.calEffective') + ': ' + tilesData.cal?.effectiveRate + '×'"
+                      density="compact"
+                      color="info"
+                      variant="flat"
+                    >
+                      {{ tilesData.cal?.recommendedRate }}×
+                    </v-chip>
+                    <span v-else>-</span>
+                  </v-col>
+                </v-row>
+              </template>
             </v-card-text>
           </v-card>
         </v-col>
@@ -475,6 +559,7 @@ const menuItems = [
   { title: i18n.global.t('main.infos'), value: [
     { title: i18n.global.t('main.info.sys'), value: "i-sys" },
     { title: i18n.global.t('main.info.sbd'), value: "i-sbd" },
+    { title: i18n.global.t('main.info.cal'), value: "i-cal" },
     ]
   },
 ]
@@ -521,6 +606,22 @@ interface SingBoxInfo {
   }
 }
 
+interface TrafficCalibration {
+  billingMode: string
+  billingFactor: number
+  since: number
+  interfaces: string[]
+  nicRx: number
+  nicTx: number
+  nicBilled: number
+  rawProxy: number
+  billedUser: number
+  diffBytes: number
+  diffPercent: number
+  effectiveRate: number
+  recommendedRate: number
+}
+
 interface TilesData {
   cpu: number
   mem: Usage
@@ -530,6 +631,7 @@ interface TilesData {
   dio: DiskIo
   sys: SysInfo
   sbd: SingBoxInfo
+  cal: TrafficCalibration
 }
 
 const tilesData = ref(<TilesData>{})
@@ -610,5 +712,34 @@ const restartSingbox = async () => {
   loading.value = true
   await HttpUtils.post('api/restartSb',{})
   loading.value = false
+}
+
+const resetCalibration = async () => {
+  if (!confirm(i18n.global.t('main.info.calResetConfirm'))) return
+  loading.value = true
+  const msg = await HttpUtils.post<TrafficCalibration>('api/resetCalibration', {})
+  if (msg.success && msg.obj) {
+    tilesData.value.cal = msg.obj
+  }
+  loading.value = false
+}
+
+const diffColor = (pct?: number) => {
+  if (pct == null) return 'default'
+  const abs = Math.abs(pct)
+  if (abs <= 5) return 'success'
+  if (abs <= 15) return 'warning'
+  return 'error'
+}
+
+const formatDiffPercent = (pct?: number) => {
+  if (pct == null) return '0%'
+  return `${pct > 0 ? '+' : ''}${pct}%`
+}
+
+const formatDiffBytes = (bytes?: number) => {
+  if (!bytes) return '0 B'
+  const sign = bytes > 0 ? '+' : '-'
+  return sign + HumanReadable.sizeFormat(Math.abs(bytes))
 }
 </script>
