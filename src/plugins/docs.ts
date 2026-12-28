@@ -1,10 +1,18 @@
 const DOCS_BASE = "https://sing-box.sagernet.org/configuration"
+const FORK_DOCS_BASE = "https://github.com/iurni/sing-box/blob/custom/docs/configuration"
+const FORK_PROTOCOLS = new Set(["baidu", "mieru", "tsubasa"])
 
 export function inboundDoc(type: string): string {
+  if (FORK_PROTOCOLS.has(type)) {
+    return `${FORK_DOCS_BASE}/inbound/${type}.md`
+  }
   return `${DOCS_BASE}/inbound/${type}/`
 }
 
 export function outboundDoc(type: string): string {
+  if (FORK_PROTOCOLS.has(type)) {
+    return `${FORK_DOCS_BASE}/outbound/${type}.md`
+  }
   return `${DOCS_BASE}/outbound/${type}/`
 }
 

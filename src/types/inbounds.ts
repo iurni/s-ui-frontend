@@ -22,6 +22,8 @@ export const InTypes = {
   Hysteria2: 'hysteria2',
   VLESS: 'vless',
   AnyTls: 'anytls',
+  Mieru: 'mieru',
+  Tsubasa: 'tsubasa',
   Tun: 'tun',
   Redirect: 'redirect',
   TProxy: 'tproxy',
@@ -208,6 +210,44 @@ export interface Cloudflared extends InboundBasics {
   grace_period?: string
   region?: string
 }
+export interface Mieru extends InboundBasics {
+  listen_ports?: string[]
+  transport: 'TCP' | 'UDP'
+  mtu?: number
+  traffic_pattern?: string
+  tcp_idle_timeout?: string
+}
+export interface TsubasaFEC {
+  enabled?: boolean
+  max_gen?: number
+  min_redundancy?: number
+  max_redundancy?: number
+  residual_target?: number
+  harq?: boolean
+}
+export interface Tsubasa extends InboundBasics {
+  listen_port_end?: number
+  password?: string
+  transport?: 'udp' | 'faketcp' | 'auto'
+  obfs?: boolean
+  obfs_prefix?: 'none' | 'tls'
+  look_target?: string
+  mtu?: number
+  window?: string
+  policy?: 'auto' | 'padup' | 'split'
+  fec?: TsubasaFEC
+  cc?: boolean
+  max_rate?: string
+  no_tail_repair?: boolean
+  stream_window?: number
+  conn_window?: number
+  stream_send_buffer?: number
+  reorder?: boolean
+  reorder_hold?: string
+  reorder_depth?: number
+  workers?: number
+  idle_timeout?: string
+}
 export type Redirect = InboundBasics
 export interface TProxy extends InboundBasics {
   network?: "udp" | "tcp"
@@ -230,6 +270,8 @@ type InterfaceMap = {
   hysteria2: Hysteria2
   vless: VLESS
   anytls: AnyTls
+  mieru: Mieru
+  tsubasa: Tsubasa
   tun: Tun
   redirect: Redirect
   tproxy: TProxy
@@ -257,6 +299,8 @@ const defaultValues: Record<InType, Inbound> = {
   vless: <VLESS>{ type: InTypes.VLESS, tls_id: 0, transport: {} },
   // No padding_scheme: empty means the core default, which follows the library.
   anytls: <AnyTls>{ type: InTypes.AnyTls, tls_id: 0 },
+  mieru: <Mieru>{ type: InTypes.Mieru, transport: 'TCP' },
+  tsubasa: <Tsubasa>{ type: InTypes.Tsubasa, transport: 'udp' },
   tun: <Tun>{ type: InTypes.Tun, mtu: 9000, stack: 'system' },
   redirect: <Redirect>{ type: InTypes.Redirect },
   tproxy: <TProxy>{ type: InTypes.TProxy },

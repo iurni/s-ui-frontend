@@ -85,13 +85,13 @@
           <v-row>
             <v-col>{{ $t('in.addr') }}</v-col>
             <v-col>
-              {{ item.server?? '-' }}
+              {{ item.server || item.dest_addrs?.[0] || item.servers?.[0] || '-' }}
             </v-col>
           </v-row>
           <v-row>
             <v-col>{{ $t('in.port') }}</v-col>
             <v-col>
-              {{ item.server_port?? '-' }}
+              {{ item.server_ports?.length ? [item.server_port || null, ...item.server_ports].filter(Boolean).join(', ') : (item.server_port ?? '-') }}
             </v-col>
           </v-row>
           <v-row>
