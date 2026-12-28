@@ -78,7 +78,7 @@
           <v-row>
             <v-col>{{ $t('in.port') }}</v-col>
             <v-col>
-              {{ item.listen_port }}
+              {{ item.listen_ports?.length ? [item.listen_port || null, ...item.listen_ports].filter(Boolean).join(', ') : (item.listen_port_end > item.listen_port ? `${item.listen_port}-${item.listen_port_end}` : item.listen_port) }}
             </v-col>
           </v-row>
           <v-row>

@@ -3,7 +3,7 @@ import { oMultiplex } from "./multiplex"
 import { Transport } from "./transport"
 import { Dial } from "./dial"
 import { QuicFields } from './httpClient'
-import type { Hysteria2Obfs } from './inbounds'
+import type { Hysteria2Obfs, TsubasaFEC } from './inbounds'
 
 export const OutTypes = {
   Direct: 'direct',
@@ -20,6 +20,9 @@ export const OutTypes = {
   TUIC: 'tuic',
   Hysteria2: 'hysteria2',
   AnyTls: 'anytls',
+  Baidu: 'baidu',
+  Mieru: 'mieru',
+  Tsubasa: 'tsubasa',
   Tor: 'tor',
   SSH: 'ssh',
   Selector: 'selector',
@@ -227,6 +230,76 @@ export interface AnyTls extends OutboundBasics, Dial {
   tls: oTls
 }
 
+export interface Baidu extends OutboundBasics, Dial {
+  server?: string
+  server_port?: number
+  secret: string
+  host?: string
+  user_agent?: string
+  dest_addrs?: string[]
+  fallback?: string
+  fallback_host_ttl?: number
+}
+
+export interface Mieru extends OutboundBasics, Dial {
+  server: string
+  server_port?: number
+  server_ports?: string[]
+  network?: "udp" | "tcp"
+  transport: "TCP" | "UDP"
+  username: string
+  password: string
+  multiplexing?: "MULTIPLEXING_DEFAULT" | "MULTIPLEXING_OFF" | "MULTIPLEXING_LOW" | "MULTIPLEXING_MIDDLE" | "MULTIPLEXING_HIGH"
+  handshake_mode?: "HANDSHAKE_DEFAULT" | "HANDSHAKE_STANDARD" | "HANDSHAKE_NO_WAIT"
+  mtu?: number
+  traffic_pattern?: string
+}
+
+export interface TsubasaVia {
+  password: string
+  servers?: string[]
+  transport?: "udp" | "faketcp" | "auto"
+  obfs?: boolean
+  obfs_prefix?: "none" | "tls"
+  look?: "" | "quic" | "tls"
+  look_name?: string
+  two_keys?: boolean
+}
+
+export interface Tsubasa extends OutboundBasics, Dial {
+  server?: string
+  server_port?: number
+  servers?: string[]
+  password: string
+  network?: "udp" | "tcp"
+  transport?: "udp" | "faketcp" | "auto"
+  obfs?: boolean
+  obfs_prefix?: "none" | "tls"
+  look?: "" | "quic" | "tls"
+  look_name?: string
+  two_keys?: boolean
+  also?: string[]
+  via?: TsubasaVia
+  paths?: number
+  mtu?: number
+  window?: string
+  policy?: "auto" | "padup" | "split"
+  calibrate?: boolean
+  fec?: TsubasaFEC
+  cc?: boolean
+  max_rate?: string
+  no_tail_repair?: boolean
+  stream_window?: number
+  conn_window?: number
+  stream_send_buffer?: number
+  reorder?: boolean
+  reorder_hold?: string
+  reorder_depth?: number
+  keepalive?: string
+  hop?: string
+  udp_timeout?: string
+}
+
 export interface Tor extends OutboundBasics, Dial {
   executable_path?: string
   extra_args?: string[]
@@ -300,6 +373,9 @@ const defaultValues: Record<OutType, Outbound> = {
   tuic: { type: OutTypes.TUIC, congestion_control: 'cubic', tls: { enabled: true } },
   hysteria2: { type: OutTypes.Hysteria2, tls: { enabled: true } },
   anytls: { type: OutTypes.AnyTls, tls: { enabled: true } },
+  baidu: { type: OutTypes.Baidu, server_port: 443, secret: '' },
+  mieru: { type: OutTypes.Mieru, transport: 'TCP', username: '', password: '' },
+  tsubasa: { type: OutTypes.Tsubasa, password: '', transport: 'udp' },
   tor: { type: OutTypes.Tor, executable_path: './tor', data_directory: '$HOME/.cache/tor', torrc: { ClientOnly: '1' } },
   ssh: { type: OutTypes.SSH },
   selector: { type: OutTypes.Selector },

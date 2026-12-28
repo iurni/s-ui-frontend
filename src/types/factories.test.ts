@@ -111,3 +111,22 @@ describe('anytls padding scheme default', () => {
     expect(made.padding_scheme).toEqual(custom)
   })
 })
+
+describe('custom protocol defaults (baidu, mieru, tsubasa)', () => {
+  it('uses string transport values for mieru and tsubasa rather than V2Ray transport objects', () => {
+    const mieruIn = createInbound(InTypes.Mieru) as { transport?: unknown }
+    const tsubasaIn = createInbound(InTypes.Tsubasa) as { transport?: unknown }
+    const mieruOut = createOutbound(OutTypes.Mieru) as { transport?: unknown }
+    const tsubasaOut = createOutbound(OutTypes.Tsubasa) as { transport?: unknown }
+    expect(mieruIn.transport).toBe('TCP')
+    expect(tsubasaIn.transport).toBe('udp')
+    expect(mieruOut.transport).toBe('TCP')
+    expect(tsubasaOut.transport).toBe('udp')
+  })
+
+  it('creates baidu outbound defaults', () => {
+    const baiduOut = createOutbound(OutTypes.Baidu) as { type: string, secret?: string }
+    expect(baiduOut.type).toBe(OutTypes.Baidu)
+    expect(baiduOut.secret).toBe('')
+  })
+})

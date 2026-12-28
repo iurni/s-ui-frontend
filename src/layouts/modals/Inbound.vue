@@ -131,12 +131,22 @@
                 :data="inbound"
                 direction="in"
               />
+              <Mieru
+                v-if="inbound.type == inTypes.Mieru"
+                :data="inbound"
+                direction="in"
+              />
+              <Tsubasa
+                v-if="inbound.type == inTypes.Tsubasa"
+                :data="inbound"
+                direction="in"
+              />
               <TProxy
                 v-if="inbound.type == inTypes.TProxy"
                 :inbound="inbound"
               />
               <Transport
-                v-if="Object.hasOwn(inbound,'transport')"
+                v-if="hasV2RayTransport"
                 :data="inbound"
               />
               <Users
@@ -261,6 +271,8 @@ import ShadowTls from '@/components/protocols/ShadowTls.vue'
 import Tuic from '@/components/protocols/Tuic.vue'
 import Tun from '@/components/protocols/Tun.vue'
 import AnyTls from '@/components/protocols/AnyTls.vue'
+import Mieru from '@/components/protocols/Mieru.vue'
+import Tsubasa from '@/components/protocols/Tsubasa.vue'
 import InTls from '@/components/tls/InTLS.vue'
 import TProxy from '@/components/protocols/TProxy.vue'
 import Multiplex from '@/components/Multiplex.vue'
@@ -273,7 +285,7 @@ export default {
     DocLink, JsonEdit,
     Listen, InTls, Hysteria2, Naive, Direct, Shadowsocks,
     Users, Hysteria, ShadowTls, TProxy, Multiplex, Tuic, Tun,
-    AnyTls, Transport, AddrVue, OutJsonVue, Dial, Snell, Cloudflared
+    AnyTls, Mieru, Tsubasa, Transport, AddrVue, OutJsonVue, Dial, Snell, Cloudflared
   },
   props: {
     visible: { type: Boolean, required: true },
@@ -292,7 +304,7 @@ export default {
       loading: false,
       side: "s",
       inTypes: InTypes,
-      inboundWithUsers: ['mixed', 'socks', 'http', 'shadowsocks', 'vmess', 'trojan', 'naive', 'hysteria', 'shadowtls', 'tuic', 'hysteria2', 'vless', 'anytls', 'snell'],
+      inboundWithUsers: ['mixed', 'socks', 'http', 'shadowsocks', 'vmess', 'trojan', 'naive', 'hysteria', 'shadowtls', 'tuic', 'hysteria2', 'vless', 'anytls', 'snell', 'mieru', 'tsubasa'],
       initUsers: {
         model: 'none',
         values: <(number | string)[]>[],
@@ -312,6 +324,8 @@ export default {
         InTypes.Hysteria2,
         InTypes.Naive,
         InTypes.Snell,
+        InTypes.Mieru,
+        InTypes.Tsubasa,
       ],
       HasTls: [
         InTypes.HTTP,
@@ -340,9 +354,15 @@ export default {
     validate() {
       if (this.inbound == undefined) return false
       if (this.inbound.tag == "") return false
-      if (this.inbound.listen_port > 65535 || this.inbound.listen_port < 1) return false
+      const listenPorts = (this.inbound as { listen_ports?: string[] }).listen_ports
+      const hasMieruPortRanges = this.inbound.type == InTypes.Mieru && Array.isArray(listenPorts) && listenPorts.length > 0
+      if (!hasMieruPortRanges && (this.inbound.listen_port > 65535 || this.inbound.listen_port < 1)) return false
       if (this.OnlyTLS.includes(this.inbound.type) && this.inbound.tls_id == 0) return false
       return true
+    },
+    hasV2RayTransport(): boolean {
+      const tr = (this.inbound as { transport?: unknown })?.transport
+      return typeof tr === 'object' && tr !== null
     },
     clients() {
       return Data().clients?? []
@@ -441,6 +461,12 @@ export default {
       // check duplicate tag
       const isDuplicatedTag = Data().checkTag("inbound", this.inbound.id, this.inbound.tag)
       if (isDuplicatedTag) return
+
+      // Omit listen_port: 0 when mieru listens only via listen_ports.
+      const listenPorts = (this.inbound as { listen_ports?: string[] }).listen_ports
+      if (this.inbound.type == InTypes.Mieru && !this.inbound.listen_port && Array.isArray(listenPorts) && listenPorts.length > 0) {
+        delete (this.inbound as { listen_port?: number }).listen_port
+      }
 
       // save data
       this.loading = true

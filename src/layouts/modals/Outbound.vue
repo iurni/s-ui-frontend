@@ -147,6 +147,21 @@
                 :data="outbound"
                 direction="out"
               />
+              <Baidu
+                v-if="outbound.type == outTypes.Baidu"
+                :data="outbound"
+                :tags="tags"
+              />
+              <Mieru
+                v-if="outbound.type == outTypes.Mieru"
+                :data="outbound"
+                direction="out"
+              />
+              <Tsubasa
+                v-if="outbound.type == outTypes.Tsubasa"
+                :data="outbound"
+                direction="out"
+              />
               <Tor
                 v-if="outbound.type == outTypes.Tor"
                 :data="outbound"
@@ -167,7 +182,7 @@
               />
 
               <Transport
-                v-if="Object.hasOwn(outbound,'transport')"
+                v-if="hasV2RayTransport"
                 :data="outbound"
               />
               <OutTLS
@@ -267,12 +282,15 @@ import Selector from '@/components/protocols/Selector.vue'
 import UrlTest from '@/components/protocols/UrlTest.vue'
 import HttpUtils from '@/plugins/httputil'
 import AnyTls from '@/components/protocols/AnyTls.vue'
+import Baidu from '@/components/protocols/Baidu.vue'
+import Mieru from '@/components/protocols/Mieru.vue'
+import Tsubasa from '@/components/protocols/Tsubasa.vue'
 import Data from '@/store/modules/data'
 export default {
   components: { DocLink, JsonEdit, Dial, Multiplex, Transport, OutTLS,
     Socks, Http, Shadowsocks, Vmess, Trojan,
     Hysteria, Naive, ShadowTls, Vless, Tuic,
-    Hysteria2, AnyTls, Tor, Ssh, Selector, UrlTest, Snell, Bridge },
+    Hysteria2, AnyTls, Baidu, Mieru, Tsubasa, Tor, Ssh, Selector, UrlTest, Snell, Bridge },
   props: {
     visible: { type: Boolean, required: true },
     // A JSON string of the outbound being edited, empty when adding a new one.
@@ -299,6 +317,10 @@ export default {
     // A hysteria2 outbound on a realm finds the server there and names none.
     viaRealm(): boolean {
       return (this.outbound as { realm?: object }).realm != undefined
+    },
+    hasV2RayTransport(): boolean {
+      const tr = (this.outbound as { transport?: unknown })?.transport
+      return typeof tr === 'object' && tr !== null
     },
   },
   watch: {
@@ -341,6 +363,18 @@ export default {
       // check duplicate tag
       const isDuplicatedTag = Data().checkTag("outbound",this.$props.id, this.outbound.tag)
       if (isDuplicatedTag) return
+
+      if (this.outbound.type == OutTypes.Mieru && !this.outbound.server_port && this.outbound.server_ports?.length) {
+        delete this.outbound.server_port
+      }
+      if (this.outbound.type == OutTypes.Baidu && this.outbound.dest_addrs?.length && !this.outbound.server) {
+        delete this.outbound.server
+        delete this.outbound.server_port
+      }
+      if (this.outbound.type == OutTypes.Tsubasa && this.outbound.servers?.length && !this.outbound.server) {
+        delete this.outbound.server
+        delete this.outbound.server_port
+      }
 
       // save data
       this.loading = true

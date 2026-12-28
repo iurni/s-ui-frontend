@@ -252,6 +252,16 @@
       :data="outJson"
       direction="out_json"
     />
+    <Mieru
+      v-if="type == inTypes.Mieru"
+      :data="outJson"
+      direction="out_json"
+    />
+    <Tsubasa
+      v-if="type == inTypes.Tsubasa"
+      :data="outJson"
+      direction="out_json"
+    />
     <v-card-actions v-if="clientOptions.length > 0">
       <v-spacer />
       <OptionsMenu
@@ -275,6 +285,8 @@ import UoT from './UoT.vue'
 import Headers from './Headers.vue'
 import AnyTls from './protocols/AnyTls.vue'
 import Naive from './protocols/Naive.vue'
+import Mieru from './protocols/Mieru.vue'
+import Tsubasa from './protocols/Tsubasa.vue'
 
 // The outbound sing-box config this inbound hands to its clients: only the
 // fields the panel lets the operator override are listed here.
@@ -315,7 +327,7 @@ const props = defineProps<{
   type: string
 }>()
 
-// AnyTls and Naive take a whole outbound; they edit the very same object.
+// AnyTls, Naive, Mieru and Tsubasa take a whole outbound; they edit the very same object.
 const outJson = computed(() => inData.value.out_json as unknown as Outbound)
 
 const inTypes = InTypes
@@ -338,6 +350,8 @@ const haveNetwork: string[] = [
   InTypes.VLESS,
   InTypes.TUIC,
   InTypes.Hysteria2,
+  InTypes.Mieru,
+  InTypes.Tsubasa,
 ]
 
 const havUoT: string[] = [

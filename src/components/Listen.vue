@@ -23,9 +23,9 @@
           :label="$t('in.port')"
           hide-details
           type="number"
-          min="1"
+          :min="data.listen_ports?.length ? 0 : 1"
           max="65535"
-          required
+          :required="!data.listen_ports?.length"
         />
       </v-col>
     </v-row>
@@ -201,6 +201,7 @@ import { Srv } from '@/types/services'
 interface ListenData {
   listen: string
   listen_port: number
+  listen_ports?: string[]
   detour?: string
   tcp_fast_open?: boolean
   tcp_multi_path?: boolean
