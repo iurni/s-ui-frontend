@@ -34,6 +34,8 @@ function mdiWoff2Only(): Plugin {
   }
 }
 
+import { sanitizeOutputFileName } from './src/plugins/outputFileName.mts'
+
 export default defineConfig({
   base: '',
   plugins: [
@@ -51,6 +53,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 2500,
     rolldownOptions: {
       output: {
+        sanitizeFileName: sanitizeOutputFileName,
         entryFileNames: 'assets/index-[hash].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: (assetInfo) => {

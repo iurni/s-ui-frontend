@@ -56,8 +56,8 @@ app.provide('loading', loading)
 registerPlugins(app)
 
 app
-  .use(router)
   .use(store)
+  .use(router)
   .use(i18n)
   .use(notivue)
   .mount('#app')
