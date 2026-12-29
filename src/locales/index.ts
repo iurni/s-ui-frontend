@@ -1,3 +1,4 @@
+import { computed } from 'vue'
 import { createI18n } from 'vue-i18n'
 import en from './en'
 import fa from './fa'
@@ -20,11 +21,15 @@ export const i18n = createI18n({
   },
 })
 
-// Screen readers pick their voice from the page language, and index.html can
-// only say "en". A locale change reloads the page, so setting it once is enough.
-document.documentElement.lang = ({ zhHans: 'zh-Hans', zhHant: 'zh-Hant' } as Record<string, string>)[i18n.global.locale.value] ?? i18n.global.locale.value
+const docLangMap: Record<string, string> = { zhHans: 'zh-Hans', zhHant: 'zh-Hant' }
 
-export const locale = (() => {
+export const toDocumentLang = (l: string): string => docLangMap[l] ?? l
+
+// Screen readers pick their voice from the page language, and index.html can
+// only say "en".
+document.documentElement.lang = toDocumentLang(i18n.global.locale.value)
+
+export const intlLocale = computed(() => {
   const l = i18n.global.locale.value
   switch (l) {
     case "zhHans":
@@ -34,7 +39,9 @@ export const locale = (() => {
     default:
       return l
   }
-})()
+})
+
+export const locale = intlLocale.value
 
 export const languages = [
   { title: 'English', value: 'en' },

@@ -3,47 +3,73 @@ import vue from '@vitejs/plugin-vue'
 import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
 
 // Utilities
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { fileURLToPath, URL } from 'node:url'
-import { randomBytes } from 'crypto'
 
-function getUniqueFileName(template) {
-  if (template.includes('.js') || template.includes('.css')) {
-    const hash = randomBytes(8).toString('hex')
-    return template.replace('[name]', hash)
+// Strip legacy .eot/.woff/.ttf declarations from @mdi/font CSS before Vite's
+// asset resolver runs so only the modern .woff2 font is bundled into dist/.
+function mdiWoff2Only(): Plugin {
+  const mdiCssRe = /@mdi[/\\]font[/\\]css[/\\]materialdesignicons(?:\.min)?\.css(?:$|\?)/
+  const fontFaceRe = /@font-face\s*\{[^}]*\}/
+  const woff2UrlRe = /url\((["']?)([^"')]+\.woff2(?:\?[^"')]+)?)\1\)\s*format\((["']?)woff2\3\)/
+  return {
+    name: 'mdi-woff2-only',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!mdiCssRe.test(id)) return null
+      const rewritten = code.replace(fontFaceRe, (block) => {
+        const woff2 = block.match(woff2UrlRe)
+        if (!woff2) return block
+        return [
+          '@font-face {',
+          '  font-family: "Material Design Icons";',
+          `  src: url("${woff2[2]}") format("woff2");`,
+          '  font-weight: normal;',
+          '  font-style: normal;',
+          '}',
+        ].join('\n')
+      })
+      return { code: rewritten, map: null }
+    },
   }
-  return template
 }
 
 export default defineConfig({
   base: '',
   plugins: [
+    mdiWoff2Only(),
     vue({
       template: { transformAssetUrls },
     }),
     vuetify({
       autoImport: true,
-      styles: {
-        configFile: 'src/styles/settings.scss',
-      },
-    })
+    }),
   ],
   build: {
     manifest: false,
     outDir: 'dist',
     chunkSizeWarningLimit: 2500,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        codeSplitting: false,
-        entryFileNames: getUniqueFileName('assets/[name].js'),
-        chunkFileNames: getUniqueFileName('assets/[name].js'),
+        entryFileNames: 'assets/index-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: (assetInfo) => {
-          if (assetInfo.names.some(name => name.endsWith('.css')))
-            return getUniqueFileName('assets/[name].css')
-          return 'assets/' + assetInfo.names[0]
+          if (assetInfo.names.some(name => name.endsWith('.css'))) {
+            return 'assets/[name]-[hash].css'
+          }
+          return 'assets/[name][extname]'
+        },
+        codeSplitting: {
+          groups: [
+            { name: 'vue-vendor', test: /node_modules\/(vue|@vue|vue-router|pinia|vue-i18n|@intlify|notivue|axios)\// },
+            { name: 'vuetify', test: /node_modules\/vuetify\// },
+            { name: 'charts', test: /node_modules\/(chart\.js|vue-chartjs)\// },
+            { name: 'datetime', test: /node_modules\/(vue3-persian-datetime-picker|moment|moment-jalaali)\// },
+            { name: 'yaml', test: /node_modules\/yaml\// },
+          ],
         },
       },
-    }
+    },
   },
   define: { 'process.env': {} },
   optimizeDeps: {

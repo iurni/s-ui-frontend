@@ -48,7 +48,7 @@
 
 <script lang="ts">
 import DatePicker from 'vue3-persian-datetime-picker'
-import { i18n, locale } from '@/locales'
+import { i18n, intlLocale } from '@/locales'
 import 'moment/locale/ru'
 import 'moment/locale/vi'
 import 'moment/locale/zh-cn'
@@ -77,7 +77,7 @@ export default {
   },
   computed: {
     locale() {
-      return locale
+      return intlLocale.value
     },
     elId() {
       return this.inputId || 'expiry'
@@ -85,7 +85,7 @@ export default {
     dateFormatted() {
       if (this.expDate == 0) return i18n.global.t('unlimited')
       const date = new Date(this.expDate*1000)
-      return date.toLocaleString(locale)
+      return date.toLocaleString(intlLocale.value)
     },
     expDate() {
       return parseInt(String(this.expiry?? 0))

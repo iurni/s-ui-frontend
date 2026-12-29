@@ -344,7 +344,7 @@
 <script lang="ts" setup>
 import Data from '@/store/modules/data'
 import type { DnsRuleRow, DnsServerRow } from '@/store/modules/data'
-import { computed, ref, onBeforeMount } from 'vue'
+import { computed, ref, onBeforeMount, onBeforeUnmount } from 'vue'
 import DnsVue from '@/layouts/modals/Dns.vue'
 import DnsRuleVue from '@/layouts/modals/DnsRule.vue'
 import OptionsMenu from '@/components/OptionsMenu.vue'
@@ -361,16 +361,22 @@ import { useSaving } from '@/plugins/saving'
 const oldConfig = ref(<Partial<Config>>{})
 const loading = ref(false)
 const { saving, once } = useSaving()
+let active = true
 
 const appConfig = computed((): Config => {
   return <Config> Data().config
 })
 
+onBeforeUnmount(() => {
+  active = false
+})
+
 onBeforeMount( async () => {
   loading.value = true
-  while (Data().lastLoad == 0) {
+  while (active && Data().lastLoad == 0) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
+  if (!active) return
   // fix old configs
   if (!appConfig.value.dns) appConfig.value.dns = {}
   oldConfig.value = JSON.parse(JSON.stringify(Data().config))

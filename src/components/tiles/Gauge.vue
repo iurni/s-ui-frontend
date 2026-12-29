@@ -34,7 +34,7 @@ const props = defineProps<{
 }>()
 
 const gaugeData = (d?: Usage): GaugeReading => {
-  if (!d) return { percent: 0, text: '-' }
+  if (!d || !d.total) return { percent: 0, text: '-' }
   const curr = HumanReadable.sizeFormat(d.current, 0).split(' ')
   const total = HumanReadable.sizeFormat(d.total, 0).split(' ')
   if (curr[1] == total[1]) curr[1] = ''
@@ -51,10 +51,10 @@ const gaugeData = (d?: Usage): GaugeReading => {
 
 const data = computed((): GaugeReading => {
   const d = props.tilesData
-  if (!d.mem && !d.cpu) return { percent: 0, text: '-' }
   switch (props.type) {
     case 'g-cpu':
-      return { percent: d.cpu ?? 0, text: Math.ceil(d.cpu ?? 0) + "%" }
+      if (d.cpu == null) return { percent: 0, text: '-' }
+      return { percent: d.cpu, text: Math.ceil(d.cpu) + "%" }
     case 'g-mem':
       return gaugeData(d.mem)
     case 'g-dsk':
@@ -66,7 +66,8 @@ const data = computed((): GaugeReading => {
 })
 
 const cssTransformRotateValue = computed(() => {
-  const percentageAsFraction = data.value.percent / 100
+  const clamped = Math.min(100, Math.max(0, Number.isFinite(data.value.percent) ? data.value.percent : 0))
+  const percentageAsFraction = clamped / 100
   const halfPercentage = percentageAsFraction / 2
 
   return `${halfPercentage}turn`

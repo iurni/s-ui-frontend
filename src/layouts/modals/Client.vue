@@ -437,7 +437,7 @@ import { createClient, randomConfigs, updateConfigs, Link, shuffleConfigs } from
 import DatePick from '@/components/DateTime.vue'
 import { HumanReadable } from '@/plugins/utils'
 import Data from '@/store/modules/data'
-import { locale } from '@/locales'
+import { intlLocale } from '@/locales'
 import type { PropType } from 'vue'
 
 // The per-protocol credentials of a client. The type is internal to
@@ -519,7 +519,7 @@ export default {
       const ts = this.client.nextReset?? 0
       if (ts == 0) return '-'
       const date = new Date(ts*1000)
-      return date.toLocaleString(locale)
+      return date.toLocaleString(intlLocale.value)
     },
     percent() :number { return this.client.volume>0 ? Math.round((this.client.up + this.client.down) *100 / this.client.volume) : 0 },
     percentColor() :string { return (this.client.up+this.client.down) >= this.client.volume ? 'error' : this.percent>90 ? 'warning' : 'success' },

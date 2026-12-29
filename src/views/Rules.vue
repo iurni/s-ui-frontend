@@ -349,7 +349,7 @@
 <script lang="ts" setup>
 import Data from '@/store/modules/data'
 import { httpClientTags } from '@/plugins/httpClient'
-import { computed, ref, onBeforeMount } from 'vue'
+import { computed, ref, onBeforeMount, onBeforeUnmount } from 'vue'
 import RuleVue from '@/layouts/modals/Rule.vue'
 import RulesetVue from '@/layouts/modals/Ruleset.vue'
 import RulesetImport from '@/layouts/modals/RulesetImport.vue'
@@ -395,15 +395,21 @@ const oldConfig = ref({})
 const loading = ref(false)
 const { saving, once } = useSaving()
 const actionMenu = ref(false)
+let active = true
 const appConfig = computed((): Config => {
   return <Config> Data().config
 })
 
+onBeforeUnmount(() => {
+  active = false
+})
+
 onBeforeMount(async () => {
   loading.value = true
-  while (Data().lastLoad == 0) {
+  while (active && Data().lastLoad == 0) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
+  if (!active) return
   oldConfig.value = JSON.parse(JSON.stringify(Data().config))
   loading.value = false
 })

@@ -583,7 +583,7 @@ const restartApp = async () => {
   const msg = await HttpUtils.post('api/restartApp',{})
   if (msg.success) {
     let url = settings.value.webURI
-    if (url !== "") {
+    if (url === "") {
       const isTLS = settings.value.webCertFile !== "" || settings.value.webKeyFile !== ""
       url = buildURL(settings.value.webDomain,settings.value.webPort.toString(),isTLS, settings.value.webPath)
     }

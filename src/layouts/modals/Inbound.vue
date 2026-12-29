@@ -375,7 +375,8 @@ export default {
       if (rate !== undefined && (Number.isNaN(rate) || rate < 0 || rate > 100)) return false
       const listenPorts = (this.inbound as { listen_ports?: string[] }).listen_ports
       const hasMieruPortRanges = this.inbound.type == InTypes.Mieru && Array.isArray(listenPorts) && listenPorts.length > 0
-      if (!hasMieruPortRanges && (this.inbound.listen_port > 65535 || this.inbound.listen_port < 1)) return false
+      const port = this.inbound.listen_port
+      if (!this.NoListen.includes(this.inbound.type) && !hasMieruPortRanges && (!Number.isInteger(port) || port < 1 || port > 65535)) return false
       if (this.OnlyTLS.includes(this.inbound.type) && this.inbound.tls_id == 0) return false
       return true
     },

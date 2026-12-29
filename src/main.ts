@@ -21,7 +21,6 @@ import { registerPlugins } from '@/plugins'
 
 // Locale
 import { i18n } from '@/locales'
-import Vue3PersianDatetimePicker from 'vue3-persian-datetime-picker'
 
 // Notivue
 import { createNotivue } from 'notivue'
@@ -61,5 +60,4 @@ app
   .use(store)
   .use(i18n)
   .use(notivue)
-  .component('DatePicker', Vue3PersianDatetimePicker)
   .mount('#app')

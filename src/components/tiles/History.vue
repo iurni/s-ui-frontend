@@ -51,12 +51,12 @@ interface DiskIo {
 }
 
 // The reading a chart draws. Only the section its own type needs is read, and
-// every reading carries that section whole.
+// a partial payload may omit sections until their first poll completes.
 interface TilesData {
-  cpu: number
-  mem: Usage
-  net: NetUsage
-  dio: DiskIo
+  cpu?: number
+  mem?: Usage
+  net?: NetUsage
+  dio?: DiskIo
 }
 
 // The scales below are linear, so chart.js hands each tick its numeric value.
@@ -123,8 +123,9 @@ export default {
       loaded: false,
       labels: new Array(20).fill(''),
       // Empty until the first reading arrives; the checks below skip that one,
-      // since a delta needs two.
-      oldValues: { net: <NetUsage>{}, dio: <DiskIo>{} },
+      // since a delta needs two readings taken close together.
+      oldValues: { net: null as NetUsage | null, dio: null as DiskIo | null },
+      lastAt: 0,
       options1: <LineChartOptions>{
         animation: false,
         responsive: true,
@@ -237,48 +238,61 @@ export default {
     }
   },
   watch: {
-    tilesData(v:TilesData) {
+    tilesData(v: TilesData) {
+      if (!v) return
+      const now = Date.now()
       switch (this.$props.type) {
         case 'h-cpu':
+          if (v.cpu == null) return
           this.updateData1(v.cpu)
           break
         case 'h-mem':
-          this.updateData1(v.mem.current*100/v.mem.total)
+          if (!v.mem?.total) return
+          this.updateData1(v.mem.current * 100 / v.mem.total)
           break
-        case 'h-net':
-          if (this.oldValues.net.sent) {
-            const downSpeed = (v.net.recv-this.oldValues.net.recv)/2  // Each 2 sec
-            const upSpeed = (v.net.sent-this.oldValues.net.sent)/2  // Each 2 sec
-            this.updateData2(upSpeed,downSpeed)
+        case 'h-net': {
+          if (!v.net || v.net === this.oldValues.net) return
+          const dt = this.lastAt > 0 ? (now - this.lastAt) / 1000 : 0
+          if (this.oldValues.net && dt > 0 && dt <= 10) {
+            const downSpeed = Math.max(0, (v.net.recv - this.oldValues.net.recv) / dt)
+            const upSpeed = Math.max(0, (v.net.sent - this.oldValues.net.sent) / dt)
+            this.updateData2(upSpeed, downSpeed)
           }
           this.oldValues.net = v.net
+          this.lastAt = now
           break
-        case 'hp-net':
-          if (this.oldValues.net.psent) {
-            const downSpeed = (v.net.precv-this.oldValues.net.precv)/2  // Each 2 sec
-            const upSpeed = (v.net.psent-this.oldValues.net.psent)/2  // Each 2 sec
-            this.updateData2(upSpeed,downSpeed)
+        }
+        case 'hp-net': {
+          if (!v.net || v.net === this.oldValues.net) return
+          const dt = this.lastAt > 0 ? (now - this.lastAt) / 1000 : 0
+          if (this.oldValues.net && dt > 0 && dt <= 10) {
+            const downSpeed = Math.max(0, (v.net.precv - this.oldValues.net.precv) / dt)
+            const upSpeed = Math.max(0, (v.net.psent - this.oldValues.net.psent) / dt)
+            this.updateData2(upSpeed, downSpeed)
           }
           this.oldValues.net = v.net
+          this.lastAt = now
           break
-        case 'h-dio':
-          if (this.oldValues.dio.read) {
-            const downSpeed = (v.dio.read-this.oldValues.dio.read)/2  // Each 2 sec
-            const upSpeed = (v.dio.write-this.oldValues.dio.write)/2  // Each 2 sec
-            this.updateData2(upSpeed,downSpeed)
+        }
+        case 'h-dio': {
+          if (!v.dio || v.dio === this.oldValues.dio) return
+          const dt = this.lastAt > 0 ? (now - this.lastAt) / 1000 : 0
+          if (this.oldValues.dio && dt > 0 && dt <= 10) {
+            const downSpeed = Math.max(0, (v.dio.read - this.oldValues.dio.read) / dt)
+            const upSpeed = Math.max(0, (v.dio.write - this.oldValues.dio.write) / dt)
+            this.updateData2(upSpeed, downSpeed)
           }
           this.oldValues.dio = v.dio
+          this.lastAt = now
           break
+        }
       }
     }
   },
   methods: {
     updateData1(value1: number) {
-      const newData = <number[]>[]
-      if (this.data.datasets){
-        newData.push(...this.data.datasets[0].data,value1)
-      }
-      if (newData.length>20) newData.shift()
+      const newData = this.data.datasets ? [...this.data.datasets[0].data, value1] : [value1]
+      if (newData.length > 20) newData.shift()
       this.data = {
         labels: this.labels,
         datasets: [
@@ -293,15 +307,11 @@ export default {
       }
       this.loaded = true
     },
-    updateData2(value1: number, value2:number) {
-      const newData1 = <number[]>[]
-      const newData2 = <number[]>[]
-      if (this.data.datasets){
-        newData1.push(...this.data.datasets[0].data,value1)
-        newData2.push(...this.data.datasets[1].data,value2)
-      }
-      if (newData1.length>20) newData1.shift()
-      if (newData2.length>20) newData2.shift()
+    updateData2(value1: number, value2: number) {
+      const newData1 = this.data.datasets ? [...this.data.datasets[0].data, value1] : [value1]
+      const newData2 = this.data.datasets ? [...this.data.datasets[1].data, value2] : [value2]
+      if (newData1.length > 20) newData1.shift()
+      if (newData2.length > 20) newData2.shift()
       this.data = {
         labels: this.labels,
         datasets: [

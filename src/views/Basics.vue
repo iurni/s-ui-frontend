@@ -620,7 +620,7 @@ import Data from '@/store/modules/data'
 import Dial from '@/components/Dial.vue'
 import HttpClientVue from '@/layouts/modals/HttpClient.vue'
 import DocLink from '@/components/DocLink.vue'
-import { computed, ref, onBeforeMount } from 'vue'
+import { computed, ref, onBeforeMount, onBeforeUnmount } from 'vue'
 import { Config, Ntp } from '@/types/config'
 import { HttpClient } from '@/types/httpClient'
 import { FindDiff } from '@/plugins/utils'
@@ -629,16 +629,22 @@ import { LOG_DOC, NTP_DOC, EXPERIMENTAL_DOC, CACHE_FILE_DOC, CLASH_API_DOC, V2RA
 
 const oldConfig = ref({})
 const loading = ref(false)
+let active = true
 
 const appConfig = computed((): Config => {
   return <Config> Data().config
 })
 
+onBeforeUnmount(() => {
+  active = false
+})
+
 onBeforeMount(async () => {
   loading.value = true
-  while (Data().lastLoad == 0) {
+  while (active && Data().lastLoad == 0) {
     await new Promise(resolve => setTimeout(resolve, 100))
   }
+  if (!active) return
   oldConfig.value = JSON.parse(JSON.stringify(Data().config))
   loading.value = false
 })
@@ -652,8 +658,8 @@ const saveConfig = async () => {
   const success = await Data().save("config", "set", appConfig.value)
   if (success) {
     oldConfig.value = JSON.parse(JSON.stringify(Data().config))
-    loading.value = false
   }
+  loading.value = false
 }
 
 const inboundTags = computed((): string[] => {

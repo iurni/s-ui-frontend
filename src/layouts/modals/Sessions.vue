@@ -153,7 +153,7 @@
 import HttpUtils from '@/plugins/httputil'
 import { HumanReadable } from '@/plugins/utils'
 import { i18n } from '@/locales'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 
 // One live connection as api/sessions reports it, mirroring the core's
@@ -184,7 +184,11 @@ const loading = ref(false)
 const closing = ref(false)
 const sessions = ref(<Session[]>[])
 const autoRefresh = ref(localStorage.getItem('sessionsAutoRefresh') === 'true')
-let intervalId: ReturnType<typeof setInterval> | 0 = 0
+let timerId: ReturnType<typeof setTimeout> | null = null
+let pollGen = 0
+let loadSeq = 0
+let inFlight: Promise<void> | null = null
+let unmounted = false
 
 const headers = computed(() => {
   // The resource the list was opened from is already in the subtitle, so its
@@ -212,10 +216,23 @@ const headers = computed(() => {
 })
 
 const loadData = async () => {
+  if (inFlight) return inFlight
+  const seq = ++loadSeq
   loading.value = true
-  const msg = await HttpUtils.get<Session[]>('api/sessions', { resource: props.resource, tag: props.tag })
-  sessions.value = msg.success ? (msg.obj ?? []) : []
-  loading.value = false
+  const req = (async () => {
+    try {
+      const msg = await HttpUtils.get<Session[]>('api/sessions', { resource: props.resource, tag: props.tag })
+      if (unmounted || !props.visible || seq !== loadSeq) return
+      sessions.value = msg.success ? (msg.obj ?? []) : []
+    } finally {
+      if (seq === loadSeq) {
+        loading.value = false
+        inFlight = null
+      }
+    }
+  })()
+  inFlight = req
+  return req
 }
 
 const closeSessions = async () => {
@@ -236,21 +253,71 @@ const duration = (createdAt: number) => {
   return i18n.global.n(Math.floor(seconds / 3600)) + i18n.global.t('date.h')
 }
 
-const startAutoRefresh = () => {
-  if (!intervalId) intervalId = setInterval(() => { loadData() }, 5000)
+const scheduleNext = (gen: number) => {
+  if (unmounted || gen !== pollGen || !props.visible || !autoRefresh.value || document.hidden) return
+  timerId = setTimeout(async () => {
+    timerId = null
+    if (unmounted || gen !== pollGen || !props.visible || !autoRefresh.value || document.hidden) return
+    await loadData()
+    scheduleNext(gen)
+  }, 5000)
 }
+
 const stopAutoRefresh = () => {
-  if (intervalId) {
-    clearInterval(intervalId)
-    intervalId = 0
+  pollGen++
+  if (timerId !== null) {
+    clearTimeout(timerId)
+    timerId = null
   }
 }
 
+const startAutoRefresh = (immediate = false) => {
+  stopAutoRefresh()
+  if (unmounted || !props.visible || !autoRefresh.value || document.hidden) return
+  const gen = pollGen
+  if (immediate) {
+    void (inFlight ?? loadData()).then(() => {
+      scheduleNext(gen)
+    })
+  } else if (inFlight) {
+    void inFlight.then(() => {
+      scheduleNext(gen)
+    })
+  } else {
+    scheduleNext(gen)
+  }
+}
+
+const onVisibilityChange = () => {
+  if (document.hidden) {
+    stopAutoRefresh()
+  } else if (props.visible && autoRefresh.value) {
+    startAutoRefresh(true)
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  if (props.visible) {
+    if (autoRefresh.value && !document.hidden) startAutoRefresh(true)
+    else loadData()
+  }
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  stopAutoRefresh()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
+
 watch(() => props.visible, (v) => {
   if (v) {
-    loadData()
-    if (autoRefresh.value) startAutoRefresh()
+    if (autoRefresh.value && !document.hidden) startAutoRefresh(true)
+    else loadData()
   } else {
+    loadSeq++
+    inFlight = null
+    loading.value = false
     sessions.value = []
     stopAutoRefresh()
   }

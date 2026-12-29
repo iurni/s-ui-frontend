@@ -1,6 +1,5 @@
 // Composables
 import { createRouter, createWebHistory } from 'vue-router'
-import Login from '@/views/Login.vue'
 import Data from '@/store/modules/data'
 import { isAuthenticated } from '@/plugins/auth'
 
@@ -8,7 +7,7 @@ const routes = [
   {
     path: '/login',
     name: 'pages.login',
-    component: Login,
+    component: () => import('@/views/Login.vue'),
   },
   {
     path: '/',
@@ -84,7 +83,65 @@ const router = createRouter({
   routes,
 })
 
-let intervalId: ReturnType<typeof setInterval> | undefined
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+let pollGen = 0
+let pollingActive = false
+
+const clearPollTimer = () => {
+  if (pollTimer !== null) {
+    clearTimeout(pollTimer)
+    pollTimer = null
+  }
+}
+
+const scheduleDataPoll = (gen: number) => {
+  if (!pollingActive || gen !== pollGen || document.hidden) return
+  clearPollTimer()
+  pollTimer = setTimeout(async () => {
+    pollTimer = null
+    if (!pollingActive || gen !== pollGen || document.hidden) return
+    await Data().loadData()
+    scheduleDataPoll(gen)
+  }, 10000)
+}
+
+const runAndScheduleDataPoll = () => {
+  clearPollTimer()
+  if (!pollingActive || document.hidden) return
+  const gen = ++pollGen
+  void Data().loadData().then(() => {
+    scheduleDataPoll(gen)
+  })
+}
+
+const onVisibilityChange = () => {
+  if (!pollingActive) return
+  if (document.hidden) {
+    pollGen++
+    clearPollTimer()
+  } else {
+    runAndScheduleDataPoll()
+  }
+}
+
+export const startDataPolling = () => {
+  if (pollingActive) return
+  pollingActive = true
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  if (!document.hidden) {
+    runAndScheduleDataPoll()
+  } else {
+    void Data().loadData()
+  }
+}
+
+export const stopDataPolling = () => {
+  if (!pollingActive && pollTimer === null) return
+  pollingActive = false
+  pollGen++
+  clearPollTimer()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+}
 
 // Navigation guard to check authentication state
 router.beforeEach((to) => {
@@ -93,6 +150,7 @@ router.beforeEach((to) => {
 
   // If the route requires authentication and the user is not authenticated, redirect to /login
   if (to.meta.requiresAuth && !authenticated) {
+    stopDataPolling()
     return '/login'
   }
   if (to.path === '/login' && authenticated) {
@@ -102,21 +160,10 @@ router.beforeEach((to) => {
 
   // Load default data
   if (to.path !== '/login') {
-    loadDataInterval()
+    startDataPolling()
   } else {
-    if (intervalId) {
-      clearInterval(intervalId)
-      intervalId = undefined
-    }
+    stopDataPolling()
   }
 })
-
-const loadDataInterval = () => {
-  if (intervalId) return
-  Data().loadData()
-  intervalId = setInterval(() => {
-    Data().loadData()
-  }, 10000)
-}
 
 export default router

@@ -72,7 +72,7 @@
                       <v-row density="compact">
                         <v-col
                           v-for="item in items.value"
-                          :key="item.title ?? item"
+                          :key="item.value"
                           cols="12"
                           md="6"
                           lg="3"
@@ -137,7 +137,7 @@
             elevation="5"
           >
             <v-card-title>
-              {{ menuItems.flatMap(cat => cat.value).find(m => m.value == i)?.title }}
+              {{ tileTitles[i] }}
               <template v-if="i == 'i-sys'">
                 <v-icon
                   v-tooltip:top="$t('actions.update')"
@@ -279,11 +279,14 @@
                     {{ $t('main.info.uptime') }}
                   </v-col>
                   <v-col
-                    v-tooltip:top="$t('main.info.startupTime')
-                      + ': ' + new Date((tilesData.sys?.bootTime || 0) * 1000).toLocaleString(locale)"
+                    v-tooltip:top="{
+                      text: $t('main.info.startupTime')
+                        + ': ' + new Date((tilesData.sys?.bootTime || 0) * 1000).toLocaleString(intlLocale),
+                      disabled: !tilesData.sys?.bootTime
+                    }"
                     cols="9"
                   >
-                    {{ HumanReadable.formatSecond((Date.now()/1000) - tilesData.sys?.bootTime) }}
+                    {{ tilesData.sys?.bootTime ? HumanReadable.formatSecond((Date.now() / 1000) - tilesData.sys.bootTime) : '-' }}
                   </v-col>
                 </v-row>
               </template>
@@ -452,12 +455,14 @@
                   </v-col>
                   <v-col cols="8">
                     <v-chip
+                      v-if="tilesData.cal"
                       density="compact"
                       color="primary"
                       variant="flat"
                     >
-                      {{ tilesData.cal?.billingMode === 'two_way' ? $t('setting.billingTwoWay') : $t('setting.billingOneWay') }}
+                      {{ tilesData.cal.billingMode === 'two_way' ? $t('setting.billingTwoWay') : $t('setting.billingOneWay') }}
                     </v-chip>
+                    <span v-else>-</span>
                     <v-chip
                       v-if="tilesData.cal?.interfaces?.length"
                       v-tooltip:top="(tilesData.cal?.interfaces ?? []).join(', ')"
@@ -474,7 +479,7 @@
                   <v-col
                     v-tooltip:top="'↓' + HumanReadable.sizeFormat(tilesData.cal?.nicRx ?? 0)
                       + ' / ↑' + HumanReadable.sizeFormat(tilesData.cal?.nicTx ?? 0)
-                      + (tilesData.cal?.since ? ' (' + $t('main.info.calSince') + ': ' + new Date(tilesData.cal.since * 1000).toLocaleString(locale) + ')' : '')"
+                      + (tilesData.cal?.since ? ' (' + $t('main.info.calSince') + ': ' + new Date(tilesData.cal.since * 1000).toLocaleString(intlLocale) + ')' : '')"
                     cols="8"
                   >
                     {{ HumanReadable.sizeFormat(tilesData.cal?.nicBilled ?? 0) }}
@@ -495,7 +500,7 @@
                     <v-chip
                       v-tooltip:top="formatDiffBytes(tilesData.cal?.diffBytes)"
                       density="compact"
-                      :color="diffColor(tilesData.cal?.diffPercent)"
+                      :color="diffColor(tilesData.cal?.diffPercent, tilesData.cal?.nicBilled)"
                       variant="flat"
                     >
                       {{ formatDiffPercent(tilesData.cal?.diffPercent) }}
@@ -533,14 +538,14 @@ import Data from '@/store/modules/data'
 import Gauge from '@/components/tiles/Gauge.vue'
 import History from '@/components/tiles/History.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { i18n, locale } from '@/locales'
+import { i18n, intlLocale } from '@/locales'
 import LogVue from '@/layouts/modals/Logs.vue'
 import Backup from '@/layouts/modals/Backup.vue'
 import UsageStats from '@/layouts/modals/UsageStats.vue'
 
 const loading = ref(false)
 const menu = ref(false)
-const menuItems = [
+const menuItems = computed(() => [
   { title: i18n.global.t('main.gauges'), value: [
     { title: i18n.global.t('main.gauge.cpu'), value: "g-cpu" },
     { title: i18n.global.t('main.gauge.mem'), value: "g-mem" },
@@ -562,7 +567,11 @@ const menuItems = [
     { title: i18n.global.t('main.info.cal'), value: "i-cal" },
     ]
   },
-]
+])
+
+const tileTitles = computed(() =>
+  Object.fromEntries(menuItems.value.flatMap(cat => cat.value).map(m => [m.value, m.title]))
+)
 
 // What api/status answers with. The panel asks for only the sections it is
 // showing, so a section is absent until its first reload; every reader below
@@ -636,70 +645,112 @@ interface TilesData {
 
 const tilesData = ref(<TilesData>{})
 
+// The next poll is scheduled only once the previous one has answered. A fixed
+// interval fired again while a slow api/status was still in flight, and the
+// duplicate cancelled it. The generation stops a poll that was in flight
+// across stopTimer/startTimer from starting a second chain, while dataGen drops
+// stale responses (e.g. a pre-reset api/status landing after resetCalibration).
+let timerId: ReturnType<typeof setTimeout> | null = null
+let pollGen = 0
+let dataGen = 0
+let unmounted = false
+
 const reloadItems = computed({
   get() { return Data().reloadItems },
-  set(v:string[]) {
-    if (Data().reloadItems.length == 0 && v.length>0) startTimer()
-    if (Data().reloadItems.length > 0 && v.length == 0) stopTimer()
+  set(v: string[]) {
+    const prev = Data().reloadItems
     Data().reloadItems = v
     if (v.length > 0) localStorage.setItem("reloadItems", v.join(','))
     else localStorage.removeItem("reloadItems")
+    if (prev.includes('i-sys') && !v.includes('i-sys')) {
+      const next = { ...tilesData.value }
+      delete (next as Partial<TilesData>).sys
+      tilesData.value = next
+    }
+    if (prev.length == 0 && v.length > 0) startTimer()
+    if (prev.length > 0 && v.length == 0) stopTimer()
   }
 })
 
 const reloadData = async () => {
-  const request = [...new Set(reloadItems.value.map(r => r.split('-')[1]))]
-  if (tilesData.value?.sys?.appVersion) request.filter(r => r != 'sys')
-  const data = await HttpUtils.get<TilesData>('api/status',{ r: request.join(',')})
-  if (data.success) {
-    tilesData.value = data.obj
+  if (unmounted) return
+  let request = [...new Set(reloadItems.value.map(r => r.split('-')[1]).filter(Boolean))]
+  if (tilesData.value?.sys?.appVersion) {
+    request = request.filter(r => r !== 'sys')
+  }
+  if (request.length === 0) return
+  const gen = ++dataGen
+  const data = await HttpUtils.get<TilesData>('api/status', { r: request.join(',') })
+  if (unmounted || gen !== dataGen) return
+  if (data.success && data.obj) {
+    tilesData.value = { ...tilesData.value, ...data.obj }
   }
 }
 
 const reloadSys = async () => {
-  const data = await HttpUtils.get<TilesData>('api/status',{ r: 'sys'})
-  if (data.success) {
-    tilesData.value.sys = data.obj.sys
+  if (unmounted) return
+  const gen = ++dataGen
+  const data = await HttpUtils.get<TilesData>('api/status', { r: 'sys' })
+  if (unmounted || gen !== dataGen) return
+  if (data.success && data.obj) {
+    tilesData.value = { ...tilesData.value, sys: data.obj.sys }
   }
-}
-
-// The next poll is scheduled only once the previous one has answered. A fixed
-// interval fired again while a slow api/status was still in flight, and the
-// duplicate cancelled it. The generation stops a poll that was in flight
-// across stopTimer/startTimer from starting a second chain.
-let timerId: ReturnType<typeof setTimeout> | null = null
-let pollGen = 0
-
-const startTimer = () => {
-  const gen = ++pollGen
-  const tick = () => {
-    timerId = setTimeout(async () => {
-      await reloadData()
-      if (gen === pollGen) tick()
-    }, 2000)
-  }
-  tick()
 }
 
 const stopTimer = () => {
   pollGen++
-  if (timerId) {
+  if (timerId !== null) {
     clearTimeout(timerId)
     timerId = null
   }
 }
 
+const startTimer = () => {
+  stopTimer()
+  if (unmounted || reloadItems.value.length === 0 || document.hidden) return
+  const gen = pollGen
+  const tick = () => {
+    if (unmounted || gen !== pollGen || reloadItems.value.length === 0 || document.hidden) return
+    timerId = setTimeout(async () => {
+      timerId = null
+      if (unmounted || gen !== pollGen || reloadItems.value.length === 0 || document.hidden) return
+      await reloadData()
+      if (!unmounted && gen === pollGen && reloadItems.value.length > 0 && !document.hidden) tick()
+    }, 2000)
+  }
+  tick()
+}
+
+const onVisibilityChange = () => {
+  if (document.hidden) {
+    stopTimer()
+  } else if (!unmounted && reloadItems.value.length > 0) {
+    stopTimer()
+    const gen = pollGen
+    void reloadData().then(() => {
+      if (!unmounted && gen === pollGen && reloadItems.value.length > 0 && !document.hidden) {
+        startTimer()
+      }
+    })
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', onVisibilityChange)
   loading.value = true
   if (Data().reloadItems.length != 0) {
     await reloadData()
-    startTimer()
+    if (!unmounted && reloadItems.value.length > 0 && !document.hidden) {
+      startTimer()
+    }
   }
-  loading.value = false
+  if (!unmounted) loading.value = false
 })
 
 onBeforeUnmount(() => {
+  unmounted = true
   stopTimer()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 const logModal = ref({ visible: false })
@@ -715,17 +766,28 @@ const restartSingbox = async () => {
 }
 
 const resetCalibration = async () => {
+  if (loading.value) return
   if (!confirm(i18n.global.t('main.info.calResetConfirm'))) return
   loading.value = true
-  const msg = await HttpUtils.post<TrafficCalibration>('api/resetCalibration', {})
-  if (msg.success && msg.obj) {
-    tilesData.value.cal = msg.obj
+  stopTimer()
+  const gen = ++dataGen
+  try {
+    const msg = await HttpUtils.post<TrafficCalibration>('api/resetCalibration', {})
+    if (!unmounted && gen === dataGen && msg.success && msg.obj) {
+      tilesData.value = { ...tilesData.value, cal: msg.obj }
+    }
+  } finally {
+    if (!unmounted) {
+      loading.value = false
+      if (reloadItems.value.length > 0 && !document.hidden) {
+        startTimer()
+      }
+    }
   }
-  loading.value = false
 }
 
-const diffColor = (pct?: number) => {
-  if (pct == null) return 'default'
+const diffColor = (pct?: number, nicBilled?: number) => {
+  if (pct == null || (nicBilled ?? 0) === 0) return 'default'
   const abs = Math.abs(pct)
   if (abs <= 5) return 'success'
   if (abs <= 15) return 'warning'
@@ -733,12 +795,13 @@ const diffColor = (pct?: number) => {
 }
 
 const formatDiffPercent = (pct?: number) => {
-  if (pct == null) return '0%'
+  if (pct == null) return '-'
   return `${pct > 0 ? '+' : ''}${pct}%`
 }
 
 const formatDiffBytes = (bytes?: number) => {
-  if (!bytes) return '0 B'
+  if (bytes == null) return '-'
+  if (bytes === 0) return '0 B'
   const sign = bytes > 0 ? '+' : '-'
   return sign + HumanReadable.sizeFormat(Math.abs(bytes))
 }

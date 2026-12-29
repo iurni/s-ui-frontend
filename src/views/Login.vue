@@ -88,7 +88,7 @@
 <script lang="ts" setup>
 import { ref } from "vue"
 import { useLocale } from 'vuetify'
-import { i18n, languages } from '@/locales'
+import { i18n, languages, toDocumentLang } from '@/locales'
 import { useRouter } from 'vue-router'
 import HttpUtil from '@/plugins/httputil'
 import { setAuthenticated } from '@/plugins/auth'
@@ -132,8 +132,10 @@ const login = async () => {
   }
 }
 const changeLocale = (l: string | null) => {
-  locale.current.value = l ?? 'en'
-  localStorage.setItem('locale', locale.current.value)
+  const next = l ?? 'en'
+  locale.current.value = next
+  localStorage.setItem('locale', next)
+  document.documentElement.lang = toDocumentLang(next)
 }
 </script>
   

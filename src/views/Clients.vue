@@ -284,7 +284,7 @@
               v-if="item.expiry>0"
               activator="parent"
               location="top"
-              :text="new Date(item.expiry * 1000).toLocaleString(locale)"
+              :text="new Date(item.expiry * 1000).toLocaleString(intlLocale)"
             />
             <v-chip
               size="small"
@@ -297,7 +297,7 @@
         </template>
         <template #item.online="{ item }">
           <div class="text-start">
-            <template v-if="isOnline(item.name).value">
+            <template v-if="onlineUsers.has(item.name)">
               <v-chip
                 density="comfortable"
                 size="small"
@@ -325,9 +325,9 @@
               <v-tooltip
                 activator="parent"
                 location="top"
-                :text="new Date(item.createdAt * 1000).toLocaleString(locale)"
+                :text="new Date(item.createdAt * 1000).toLocaleString(intlLocale)"
               />
-              {{ new Date(item.createdAt * 1000).toLocaleDateString(locale) }}
+              {{ new Date(item.createdAt * 1000).toLocaleDateString(intlLocale) }}
             </template>
             <template v-else>
               -
@@ -340,9 +340,9 @@
               <v-tooltip
                 activator="parent"
                 location="top"
-                :text="new Date(item.onlineAt * 1000).toLocaleString(locale)"
+                :text="new Date(item.onlineAt * 1000).toLocaleString(intlLocale)"
               />
-              {{ new Date(item.onlineAt * 1000).toLocaleString(locale) }}
+              {{ new Date(item.onlineAt * 1000).toLocaleString(intlLocale) }}
             </template>
             <template v-else>
               -
@@ -432,7 +432,7 @@ import { Client } from '@/types/clients'
 import { Inbound } from '@/types/inbounds'
 import { computed, ref } from 'vue'
 import { HumanReadable } from '@/plugins/utils'
-import { i18n, locale } from '@/locales'
+import { i18n, intlLocale } from '@/locales'
 import { useDisplay } from 'vuetify'
 import HttpUtils from '@/plugins/httputil'
 
@@ -450,9 +450,7 @@ const clients = computed((): ClientRow[] => {
   return <ClientRow[]> Data().clients
 })
 
-const isOnline = (cname: string) => computed(() => {
-  return Data().onlines?.user?.includes(cname) ?? false
-})
+const onlineUsers = computed(() => new Set(Data().onlines?.user ?? []))
 
 const inbounds = computed((): Inbound[] => {
   return Data().inbounds?? []

@@ -185,7 +185,7 @@ import {
   Filler,
 } from 'chart.js'
 import type { ChartData } from 'chart.js'
-import { ref } from 'vue'
+import { markRaw, ref } from 'vue'
 import { useTheme } from 'vuetify'
 import { Line } from 'vue-chartjs'
 import DatePick from '@/components/DateTime.vue'
@@ -237,7 +237,11 @@ export default {
       loading: false,
       loaded: false,
       alert: false,
-      intervalId: <ReturnType<typeof setInterval> | 0>0,
+      timerId: null as ReturnType<typeof setTimeout> | null,
+      pollGen: 0,
+      loadSeq: 0,
+      inFlight: null as Promise<void> | null,
+      unmounted: false,
       autoRefresh: localStorage.getItem('statsAutoRefresh') === 'true',
       // Sum of the loaded window, shown as chips above the chart (#1219)
       totalUp: 0,
@@ -326,9 +330,15 @@ export default {
         this.limit = 1
         this.rangeStart = 0
         this.rangeEnd = 0
-        this.loadData()
-        if (this.autoRefresh) this.startAutoRefresh()
+        if (this.autoRefresh && !document.hidden) {
+          this.startAutoRefresh(true)
+        } else {
+          this.loadData()
+        }
       } else {
+        this.loadSeq++
+        this.inFlight = null
+        this.loading = false
         this.loaded = false
         this.alert = false
         this.usage.labels = []
@@ -341,21 +351,38 @@ export default {
     },
     autoRefresh(v) {
       localStorage.setItem('statsAutoRefresh', v ? 'true' : 'false')
-      // Live refresh only makes sense on presets, not a fixed custom range
-      if (v && this.limit !== 0) this.startAutoRefresh()
+      // Live refresh only makes sense while open on presets, not a fixed custom range
+      if (v && this.visible && this.limit !== 0) this.startAutoRefresh()
       else this.stopAutoRefresh()
     }
   },
+  mounted() {
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
+    if (this.visible) {
+      if (this.autoRefresh && this.limit !== 0 && !document.hidden) {
+        this.startAutoRefresh(true)
+      } else {
+        this.loadData()
+      }
+    }
+  },
+  beforeUnmount() {
+    this.unmounted = true
+    this.stopAutoRefresh()
+    document.removeEventListener('visibilitychange', this.onVisibilityChange)
+  },
   methods: {
     async loadData() {
+      const seq = ++this.loadSeq
       this.loading = true
-      let params: StatsParams = { resource: this.resource, tag: this.tag }
+      const params: StatsParams = { resource: this.resource, tag: this.tag }
       let span = this.limit
       if (this.limit === 0) {
         if (!this.rangeStart || !this.rangeEnd || this.rangeEnd <= this.rangeStart) {
           this.alert = true
           this.loaded = false
           this.loading = false
+          this.inFlight = null
           return
         }
         params.start = this.rangeStart
@@ -364,65 +391,104 @@ export default {
       } else {
         params.limit = this.limit
       }
-      const data = await HttpUtils.get<StatsResponse>('api/stats', params)
-      if (data.success && data.obj.stats) {
-        const {stats, bucketSpan, startTime} = data.obj
-        const count = data.obj.numBuckets ?? 360
-        const l = String(i18n.global.locale) == 'fa' ? "fa-IR" : "en-US"
-        const labels = <string[]>[]
-        const uplinkData = <(number|null)[]>[]
-        const downlinkData = <(number|null)[]>[]
-        this.totalUp = 0
-        this.totalDown = 0
-        for (let i = 0; i<count; i++) {
-          const step = startTime + (i*bucketSpan)
-          labels.push(this.genLable(step*1000,l,span))
-          if (!stats[i]) {
-            uplinkData.push(null)
-            downlinkData.push(null)
+      const req = (async () => {
+        try {
+          const data = await HttpUtils.get<StatsResponse>('api/stats', params)
+          if (this.unmounted || !this.visible || seq !== this.loadSeq) return
+          if (data.success && data.obj?.stats) {
+            const { stats, bucketSpan, startTime } = data.obj
+            const count = data.obj.numBuckets ?? 360
+            const l = i18n.global.locale.value === 'fa' ? 'fa-IR' : 'en-US'
+            const labels = <string[]>[]
+            const uplinkData = <(number|null)[]>[]
+            const downlinkData = <(number|null)[]>[]
+            this.totalUp = 0
+            this.totalDown = 0
+            for (let i = 0; i < count; i++) {
+              const step = startTime + (i * bucketSpan)
+              labels.push(this.genLable(step * 1000, l, span))
+              if (!stats[i]) {
+                uplinkData.push(null)
+                downlinkData.push(null)
+              } else {
+                uplinkData.push(stats[i][0])
+                downlinkData.push(stats[i][1])
+                this.totalUp += stats[i][0] ?? 0
+                this.totalDown += stats[i][1] ?? 0
+              }
+            }
+            this.usage = {
+              labels: labels,
+              datasets: [
+                {
+                  label: i18n.global.t('stats.upload'),
+                  backgroundColor: 'rgba(255, 165, 0, 0.4)',
+                  borderColor: 'rgba(255, 165, 0)',
+                  fill: true,
+                  data: uplinkData
+                },
+                {
+                  label: i18n.global.t('stats.download'),
+                  backgroundColor: 'rgba(0, 128, 0, 0.2)',
+                  borderColor: 'rgba(0, 128, 0)',
+                  fill: true,
+                  data: downlinkData
+                }
+              ],
+            }
+            this.loaded = true
+            this.alert = false
           } else {
-            uplinkData.push(stats[i][0])
-            downlinkData.push(stats[i][1])
-            this.totalUp += stats[i][0] ?? 0
-            this.totalDown += stats[i][1] ?? 0
+            this.alert = true
+            this.loaded = false
+          }
+        } finally {
+          if (seq === this.loadSeq) {
+            this.loading = false
+            this.inFlight = null
           }
         }
-        this.usage = {
-          labels: labels,
-          datasets: [
-            {
-              label: i18n.global.t('stats.upload'),
-              backgroundColor: 'rgba(255, 165, 0, 0.4)',
-              borderColor: 'rgba(255, 165, 0)',
-              fill: true,
-              data: uplinkData
-            },
-            {
-              label: i18n.global.t('stats.download'),
-              backgroundColor: 'rgba(0, 128, 0, 0.2)',
-              borderColor: 'rgba(0, 128, 0)',
-              fill: true,
-              data: downlinkData
-            }
-          ],
-        }
-        this.loaded = true
-        this.alert = false
-      } else {
-        this.alert = true
-        this.loaded = false
-      }
-      this.loading = false
+      })()
+      this.inFlight = markRaw(req)
+      return req
     },
-    startAutoRefresh() {
-      if (!this.intervalId) {
-        this.intervalId = setInterval(() => { this.loadData() }, 10000)
+    scheduleNext(gen: number) {
+      if (this.unmounted || gen !== this.pollGen || !this.visible || !this.autoRefresh || this.limit === 0 || document.hidden) return
+      this.timerId = setTimeout(async () => {
+        this.timerId = null
+        if (this.unmounted || gen !== this.pollGen || !this.visible || !this.autoRefresh || this.limit === 0 || document.hidden) return
+        await (this.inFlight ?? this.loadData())
+        this.scheduleNext(gen)
+      }, 10000)
+    },
+    startAutoRefresh(immediate = false) {
+      this.stopAutoRefresh()
+      if (this.unmounted || !this.visible || !this.autoRefresh || this.limit === 0 || document.hidden) return
+      const gen = this.pollGen
+      if (immediate) {
+        void (this.inFlight ?? this.loadData()).then(() => {
+          this.scheduleNext(gen)
+        })
+      } else if (this.inFlight) {
+        void this.inFlight.then(() => {
+          this.scheduleNext(gen)
+        })
+      } else {
+        this.scheduleNext(gen)
       }
     },
     stopAutoRefresh() {
-      if (this.intervalId) {
-        clearInterval(this.intervalId)
-        this.intervalId = 0
+      this.pollGen++
+      if (this.timerId !== null) {
+        clearTimeout(this.timerId)
+        this.timerId = null
+      }
+    },
+    onVisibilityChange() {
+      if (document.hidden) {
+        this.stopAutoRefresh()
+      } else if (this.visible && this.autoRefresh && this.limit !== 0) {
+        this.startAutoRefresh(true)
       }
     },
     selectPreset(v:number) {
@@ -434,11 +500,14 @@ export default {
           this.rangeStart = now - 86400
         }
         this.stopAutoRefresh()
-      } else if (this.autoRefresh) {
+        this.loadData()
+      } else if (this.autoRefresh && !document.hidden) {
         // Back to a preset: resume live mode only when the user opted in
+        this.loadData()
         this.startAutoRefresh()
+      } else {
+        this.loadData()
       }
-      this.loadData()
     },
     setRangeStart(v:number) {
       this.rangeStart = v

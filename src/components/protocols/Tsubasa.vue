@@ -621,12 +621,11 @@
                 md="4"
               >
                 <v-select
-                  v-model="data.via.transport"
+                  v-model="viaTransport"
                   :label="$t('types.tsubasa.transport')"
                   :items="transports"
                   hide-details
                   clearable
-                  @click:clear="delete data.via.transport"
                 />
               </v-col>
               <v-col
@@ -648,12 +647,11 @@
                 md="4"
               >
                 <v-select
-                  v-model="data.via.obfs_prefix"
+                  v-model="viaObfsPrefix"
                   :label="$t('types.tsubasa.obfsPrefix')"
                   :items="obfsPrefixes"
                   hide-details
                   clearable
-                  @click:clear="delete data.via.obfs_prefix"
                 />
               </v-col>
               <template v-else>
@@ -677,11 +675,10 @@
                   md="4"
                 >
                   <v-text-field
-                    v-model="data.via.look_name"
+                    v-model="viaLookName"
                     :label="$t('types.tsubasa.lookName')"
                     hide-details
                     clearable
-                    @click:clear="delete data.via.look_name"
                   />
                 </v-col>
                 <v-col
@@ -691,7 +688,7 @@
                   md="4"
                 >
                   <v-switch
-                    v-model="data.via.two_keys"
+                    v-model="viaTwoKeys"
                     color="primary"
                     :label="$t('types.tsubasa.twoKeys')"
                     hide-details
@@ -852,6 +849,7 @@ const obfs = computed({
       data.value.obfs = true
       delete data.value.look
       delete data.value.look_name
+      delete data.value.look_target
       delete data.value.two_keys
     } else {
       delete data.value.obfs
@@ -1021,6 +1019,15 @@ const viaServers = computed({
   },
 })
 
+const viaTransport = computed({
+  get: (): string | undefined => data.value.via?.transport,
+  set: (v: string | null | undefined) => {
+    if (!data.value.via) return
+    if (v) data.value.via.transport = v as 'udp' | 'faketcp' | 'auto'
+    else delete data.value.via.transport
+  },
+})
+
 const viaObfs = computed({
   get: (): boolean => Boolean(data.value.via?.obfs),
   set: (v: boolean) => {
@@ -1037,6 +1044,15 @@ const viaObfs = computed({
   },
 })
 
+const viaObfsPrefix = computed({
+  get: (): string | undefined => data.value.via?.obfs_prefix,
+  set: (v: string | null | undefined) => {
+    if (!data.value.via) return
+    if (v) data.value.via.obfs_prefix = v as 'none' | 'tls'
+    else delete data.value.via.obfs_prefix
+  },
+})
+
 const viaLook = computed({
   get: (): string | undefined => data.value.via?.look || undefined,
   set: (v: string | null | undefined) => {
@@ -1050,6 +1066,25 @@ const viaLook = computed({
       delete data.value.via.look_name
       delete data.value.via.two_keys
     }
+  },
+})
+
+const viaLookName = computed({
+  get: (): string => data.value.via?.look_name ?? '',
+  set: (v: string | null | undefined) => {
+    if (!data.value.via) return
+    const trimmed = (v ?? '').trim()
+    if (trimmed) data.value.via.look_name = trimmed
+    else delete data.value.via.look_name
+  },
+})
+
+const viaTwoKeys = computed({
+  get: (): boolean => Boolean(data.value.via?.two_keys),
+  set: (v: boolean) => {
+    if (!data.value.via) return
+    if (v) data.value.via.two_keys = true
+    else delete data.value.via.two_keys
   },
 })
 

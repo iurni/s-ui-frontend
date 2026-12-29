@@ -122,8 +122,8 @@ async function loadData() {
   const data = await HttpUtils.get<string[]>('api/logs',{ c: logCount.value, l: logLevel.value })
   if (data.success) {
     lines.value = data.obj?? []
-    loading.value = false
   }
+  loading.value = false
 }
 </script>
 

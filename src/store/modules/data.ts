@@ -75,10 +75,14 @@ export interface UpdateInfo {
 // one it was handed.
 type Tagged = Inbound | Outbound | Srv | Endpoint | DnsServerRow
 
+// Deduplicates concurrent api/load polls per Pinia store instance so slow
+// responses never trigger axios duplicate-request cancellation thrash.
+const inFlightLoads = new WeakMap<object, Promise<void>>()
+
 const Data = defineStore('Data', {
   state: () => ({ 
     lastLoad: 0,
-    reloadItems: localStorage.getItem("reloadItems")?.split(',')?? <string[]>[],
+    reloadItems: localStorage.getItem("reloadItems")?.split(',').filter(Boolean) ?? <string[]>[],
     subURI: "",
     os: "",
     enableTraffic: false,
@@ -106,22 +110,34 @@ const Data = defineStore('Data', {
   }),
   actions: {
     async loadData() {
-      const msg = await HttpUtils.get<LoadedData>('api/load', this.lastLoad >0 ? {lu: this.lastLoad} : {} )
-      if(msg.success) {
-        if (msg.obj.onlines) this.onlines = msg.obj.onlines
-        this.maintenance = msg.obj.maintenance ?? false
-        if (msg.obj.lastLog) {
-          push.error({
-            title: i18n.global.t('error.core'),
-            duration: 5000,
-            message: msg.obj.lastLog
-          })
+      const existing = inFlightLoads.get(this)
+      if (existing) return existing
+
+      const req = (async () => {
+        try {
+          const msg = await HttpUtils.get<LoadedData>('api/load', this.lastLoad > 0 ? { lu: this.lastLoad } : {})
+          if (msg.success && msg.obj) {
+            if (msg.obj.onlines) this.onlines = msg.obj.onlines
+            this.maintenance = msg.obj.maintenance ?? false
+            if (msg.obj.lastLog) {
+              push.error({
+                title: i18n.global.t('error.core'),
+                duration: 5000,
+                message: msg.obj.lastLog
+              })
+            }
+
+            if (msg.obj.config) {
+              this.setNewData(msg.obj)
+            }
+          }
+        } finally {
+          inFlightLoads.delete(this)
         }
-        
-        if (msg.obj.config) {
-          this.setNewData(msg.obj)
-        }
-      }
+      })()
+
+      inFlightLoads.set(this, req)
+      return req
     },
     async checkUpdate() {
       const msg = await HttpUtils.get<UpdateInfo>('api/checkUpdate')
